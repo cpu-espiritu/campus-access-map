@@ -76,6 +76,16 @@ as $$
   );
 $$;
 
+-- How many of the signed-in user's reports are waiting for review. Volatile, so
+-- that it also counts rows added earlier in the same bulk insert.
+create function public.my_pending_reports()
+returns bigint
+language sql volatile security definer set search_path = ''
+as $$
+  select count(*) from public.reports
+  where user_id = (select auth.uid()) and status = 'pending';
+$$;
+
 -- Gives every new account default preferences and the 'user' role.
 create function public.handle_new_user()
 returns trigger
@@ -91,6 +101,35 @@ $$;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- --------------------------------------------------------------- Grants
+
+-- What each API role may attempt; the policies below then decide which rows.
+-- Newer Supabase projects grant nothing by default and older ones grant
+-- everything, so start from nothing either way.
+revoke all on
+  public.locations, public.accessibility_features,
+  public.accessibility_preferences, public.user_roles,
+  public.reports, public.notifications
+from anon, authenticated;
+
+grant select on public.locations, public.accessibility_features to anon;
+
+grant select on
+  public.locations, public.accessibility_features,
+  public.accessibility_preferences, public.user_roles,
+  public.reports, public.notifications
+to authenticated;
+
+grant insert, update, delete on public.locations, public.accessibility_features to authenticated;
+grant insert, update on public.accessibility_preferences to authenticated;
+
+grant insert (user_id, feature_id, description, status, date_submitted) on public.reports to authenticated;
+grant update (status, moderator_note, moderated_by, date_moderated) on public.reports to authenticated;
+
+grant insert (user_id, report_id, message) on public.notifications to authenticated;
+grant update (is_read) on public.notifications to authenticated;
+grant delete on public.notifications to authenticated;
 
 -- ---------------------------------------------------- Row level security
 
@@ -122,7 +161,8 @@ create policy "prefs_read_mod" on public.accessibility_preferences for select us
 create policy "roles_read_own" on public.user_roles for select using (auth.uid() = user_id);
 
 -- Reports: users see their own, moderators see all. New reports must be
--- pending, with the moderation fields left empty.
+-- pending, with the moderation fields left empty. Each user can have 20 waiting
+-- for review, so one account can't fill the database.
 create policy "reports_read_own_or_mod" on public.reports for select
   using (auth.uid() = user_id or public.is_moderator());
 create policy "reports_insert_own" on public.reports for insert
@@ -132,6 +172,7 @@ create policy "reports_insert_own" on public.reports for insert
     and moderator_note is null
     and moderated_by is null
     and date_moderated is null
+    and public.my_pending_reports() < 20
   );
 create policy "reports_update_mod" on public.reports for update using (public.is_moderator());
 

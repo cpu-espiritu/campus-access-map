@@ -7,6 +7,15 @@ AccessMap needs its own Supabase project. No shared credentials are included.
    The schema also turns on realtime for reports, features and notifications.
 3. Copy the project URL and the anon (public) key into `.env`. Use
    `.env.example` as the template. Never use the service role key in this app.
+4. Under Authentication, set the minimum password length to at least 8. For a
+   public demo, also turn off "Confirm email", because the sign-up page asks for
+   made-up addresses.
+5. Run Security Advisor. It is expected to warn that `is_moderator` and
+   `my_pending_reports` are `security definer` functions: the policies need them,
+   and they only reveal facts about the signed-in user.
+
+The schema grants the API roles only what the app uses. A new table, or a new
+column that the app writes to, needs its own `grant` as well as a policy.
 
 ## Making a moderator
 

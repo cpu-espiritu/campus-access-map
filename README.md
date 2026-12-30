@@ -44,6 +44,18 @@ in `.env`, then run:
 npm run dev
 ```
 
+## Deploying
+
+Import the repository into Vercel and set these environment variables before the
+first deploy:
+
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, as in `.env`
+- `CRON_SECRET`, a long random string (`openssl rand -hex 32`)
+
+Supabase pauses free projects after about a week without database activity, so
+`vercel.json` schedules a daily call to `/api/keep-alive`, which runs two small
+reads. It only runs on production deployments.
+
 ## Testing
 
 ```sh
